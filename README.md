@@ -14,7 +14,7 @@
 
 # Tour de France winner prediction: data collection pipeline
 
-Step 1 of the project in `Project specification`: collect the data needed to answer
+Collect the data needed to answer
 *"Can historical race performance, rider characteristics and route difficulty be used
 to predict the overall winner of the Tour de France before the race begins?"*
 
@@ -36,11 +36,12 @@ including whether it is known **before** the race (usable as a feature) or only 
 
 Default window: Tours from **1990** to the last finished Tour (2026). Change with `--start-year`.
 
-## Setup (Mac)
+## Setup
 
 ```bash
-cd ~/Documents/Kaggle/"ToF prob"
-uv venv --python 3.15                 # creates .venv here (only once)
+git clone https://github.com/TAPernot/tour-de-france-winner-prediction-public.git
+cd tour-de-france-winner-prediction-public
+uv venv --python 3.15                 # creates .venv in the repo folder (only once)
 source .venv/bin/activate             # again in every new terminal
 uv pip install -r requirements.txt
 python -m pytest tests -q             # offline tests, < 1 s

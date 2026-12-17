@@ -9,7 +9,7 @@ temporary file first and only replaces data/tof.db when every check passes.
 Examples
 --------
   python build_db.py                       # data/clean -> data/tof.db
-  python build_db.py --out /tmp/test.db    # somewhere else
+  python build_db.py --out test.db         # somewhere else
   python build_db.py --query db/queries/tour_winners.sql   # build, then run a query
 
 Open the result with any SQLite tool, e.g. `sqlite3 data/tof.db`, DB Browser
