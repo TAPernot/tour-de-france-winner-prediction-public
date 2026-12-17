@@ -273,3 +273,7 @@ tests/                       offline tests on trimmed real pages + optional live
   `_run_info.json` lists every page that was not found.
 - Licences: Wikipedia CC BY-SA 4.0, Wikidata CC0, Open-Meteo CC BY 4.0 (free for
   non-commercial use), NASA POWER free with credit. Credit them if you publish the data.
+
+## Licence
+
+The code is released under the [MIT licence](LICENSE). The data it downloads keeps its own licences: Wikipedia text is CC BY-SA 4.0, Wikidata is CC0, and NASA POWER and Open-Meteo have their own terms. The small test fixtures are Wikipedia excerpts under CC BY-SA 4.0.
