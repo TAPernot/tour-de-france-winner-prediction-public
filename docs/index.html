@@ -611,8 +611,7 @@ const pct=p=>(p*100).toFixed(0)+"%";
   const cards=[
     [`${s.test_top1} of 5`,"test Tours where the real winner was the model's first pick (2022-2026)"],
     [s.test_ll.toFixed(2),"test log-loss; validation "+s.val_ll.toFixed(2)+" (uniform guess: 5.2)"],
-    [`${s.n_tours} Tours`,`${s.n_rows.toLocaleString("en")} rider entries, ${s.n_feat} features, ${s.n_train_tours} usable winners to learn from`],
-    ["Frozen first","the recipe was committed before the test years were scored"]];
+    [`${s.n_tours} Tours`,`${s.n_rows.toLocaleString("en")} rider entries, ${s.n_feat} features, ${s.n_train_tours} usable winners to learn from`]];
   const c=document.getElementById("cards");
   cards.forEach(([n,t])=>{const d=document.createElement("div");d.className="card";d.innerHTML=`<div class="n">${n}</div><div class="t">${t}</div>`;c.appendChild(d)});
 })();
