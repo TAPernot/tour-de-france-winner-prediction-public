@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Predicting the Tour de France winner before the race</title>
+<style>
+:root{color-scheme:light;--bg:#f6f7f9;--surface:#ffffff;--ink:#191919;--ink2:#555a61;--line:#e3e5e8;--s1:#257de0;--s2:#f47230;--grid:#e9ebee;--soft:#eef4fc;}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#101113;--surface:#191919;--ink:#efefef;--ink2:#a4a8ad;--line:#2c2e31;--s1:#338ced;--s2:#e76624;--grid:#2a2c2f;--soft:#1b2430;}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:1040px;margin:0 auto;padding:0 20px 64px}
+header{padding:56px 0 24px}
+.kicker{color:var(--s1);font-weight:600;letter-spacing:.04em;text-transform:uppercase;font-size:13px}
+h1{font-size:clamp(28px,5vw,44px);line-height:1.12;margin:8px 0 14px;letter-spacing:-.02em}
+.lede{font-size:18px;color:var(--ink2);max-width:760px;margin:0}
+h2{font-size:24px;margin:52px 0 6px;letter-spacing:-.01em}
+.sub{color:var(--ink2);margin:0 0 18px;max-width:780px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:26px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px 18px 16px}
+.card .n{font-size:34px;font-weight:700;letter-spacing:-.02em;line-height:1.1}
+.card .t{color:var(--ink2);font-size:14px;margin-top:6px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px 18px 12px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:6px}
+.step{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:14px}
+.step b{display:block;font-size:15px;margin-bottom:2px}
+.step span{color:var(--ink2)}
+.step i{font-style:normal;color:var(--s1);font-weight:700;font-size:13px}
+svg{display:block;width:100%;height:auto}
+svg text{fill:var(--ink);font-family:inherit}
+svg .m{fill:var(--ink2)}
+.grid5{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.mini h3{font-size:15px;margin:0 0 2px}
+.mini .cap{font-size:13px;color:var(--ink2);margin:0 0 6px}
+.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:14px;color:var(--ink2);margin:0 0 8px}
+.legend span::before{content:"";display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:var(--c)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--ink2);font-weight:600;font-size:13px}
+td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.tag{display:inline-block;font-size:12px;border-radius:999px;padding:1px 9px;border:1px solid var(--line);color:var(--ink2)}
+.tag.no{color:var(--s2);border-color:var(--s2)}
+.tag.yes{color:var(--s1);border-color:var(--s1)}
+details{margin-top:10px;font-size:14px;color:var(--ink2)}
+summary{cursor:pointer}
+.note{background:var(--soft);border-radius:12px;padding:14px 16px;font-size:15px;margin-top:16px}
+code{background:var(--soft);padding:1px 6px;border-radius:5px;font-size:13.5px}
+pre{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;overflow:auto;font-size:13.5px}
+footer{margin-top:56px;color:var(--ink2);font-size:14px;border-top:1px solid var(--line);padding-top:18px}
+.tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--surface);font-size:13px;padding:6px 9px;border-radius:7px;opacity:0;transition:opacity .08s;z-index:9;max-width:260px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="kicker">Tour de France winner model</div>
+  <h1>Can we predict the winner before the race starts?</h1>
+  <p class="lede">A boosted-tree model reads only what was known on the first day of each Tour (recent results, past Grand Tours, age, team) and gives every rider a probability of winning. Here is what it learned, how well it did on Tours it never saw, and what did not work.</p>
+  <div class="cards" id="cards"></div>
+</header>
+
+<h2>How it is built</h2>
+<p class="sub">Six steps, each a script in the repository. Every feature is measured as of the Tour's start date, and a test deletes everything dated from the start onwards and checks that the features do not change.</p>
+<div class="steps">
+  <div class="step"><i>1</i><b>Collect</b><span>Wikipedia and Wikidata: Tour, Giro, Vuelta, week races, classics, stage winners</span></div>
+  <div class="step"><i>2</i><b>Database</b><span>SQLite with keys and checks, about 324,000 rows</span></div>
+  <div class="step"><i>3</i><b>Features</b><span>One row per rider per Tour, 67 features, leak-checked</span></div>
+  <div class="step"><i>4</i><b>Model</b><span>Boosted trees, tuned on validation years, frozen, then tested once</span></div>
+  <div class="step"><i>5</i><b>Predict</b><span><code>predict.py</code> forecasts a Tour from its start list</span></div>
+  <div class="step"><i>6</i><b>Explain</b><span>SHAP shows why each rider scores as they do</span></div>
+</div>
+
+<h2>The test: 2022 to 2026, never seen during development</h2>
+<p class="sub">The recipe was written down and committed before these Tours were scored, and the model was trained only on Tours before 2022. Bars show each rider's win probability; the real winner is orange. Probabilities add up to 100% across the whole start list.</p>
+<div class="grid5" id="testgrid"></div>
+<div class="note" id="testnote"></div>
+
+<h2>Validation: 14 Tours, each predicted from earlier ones</h2>
+<p class="sub">Where the real winner finished in the model's ranking (1 is best, so lower is better), compared with the simplest possible rule: rank riders by our own stage-race points.</p>
+<div class="panel">
+  <div class="legend"><span style="--c:var(--s1)">Model</span><span style="--c:var(--s2)">Points-rank rule (no model)</span></div>
+  <div id="valchart"></div>
+  <details><summary>Show the numbers</summary><div id="valtable"></div></details>
+</div>
+
+<h2>How much each change helped</h2>
+<p class="sub">Validation log-loss: the penalty for the probability given to the real winner, averaged over the 14 Tours (lower is better; a uniform guess is about 5.2).</p>
+<div class="panel"><div id="journey"></div></div>
+
+<h2>What the model relies on</h2>
+<p class="sub">SHAP: the average push of each feature on a rider's score. Recent stage-race strength dominates; the other features add smaller adjustments.</p>
+<div class="grid5" style="grid-template-columns:repeat(auto-fit,minmax(380px,1fr))">
+  <div class="panel"><div id="imp"></div></div>
+  <div class="panel"><div id="groups"></div></div>
+</div>
+<div class="note"><b>Worth checking:</b> height and body-mass index carry about a quarter of the average push, but they are today's values, so they may be acting as fingerprints for particular riders. A second version without them (and without route features) is the next test, to be compared with this one on the 2027 Tour.</div>
+
+<h2>What we tried that did not help</h2>
+<p class="sub">Negative results, kept on purpose. Log-loss on the same validation years; the frozen model scores 2.16.</p>
+<div class="panel"><table>
+<thead><tr><th>Idea</th><th>Result</th><th>Verdict</th></tr></thead>
+<tbody>
+<tr><td>Logistic regression instead of boosting</td><td class="num">3.03</td><td><span class="tag no">worse</span> relationship is not linear</td></tr>
+<tr><td>Softmax per Tour (riders compete for one win)</td><td class="num">about 2.7</td><td><span class="tag no">worse</span> too few winners for the extra structure</td></tr>
+<tr><td>Also train on Giro and Vuelta winners</td><td class="num">2.64</td><td><span class="tag no">worse</span> three times the winners, but different races</td></tr>
+<tr><td>Time-gap features from warm-up races</td><td class="num">2.24</td><td><span class="tag no">no gain</span></td></tr>
+<tr><td>Team-leader features</td><td class="num">2.23</td><td><span class="tag no">no gain</span></td></tr>
+<tr><td>Pick features by importance (honest nested test)</td><td class="num">2.62 vs 2.26</td><td><span class="tag no">worse</span> the earlier gain was selection luck</td></tr>
+<tr><td>Random forest with sharper probabilities</td><td class="num">2.14</td><td><span class="tag no">still behind</span> boosting</td></tr>
+<tr><td>Remove near-duplicate features (clustering)</td><td class="num">2.45 vs 2.61</td><td><span class="tag yes">kept</span></td></tr>
+<tr><td>Tune the boosting settings</td><td class="num">2.23 vs 2.45</td><td><span class="tag yes">kept</span></td></tr>
+<tr><td>Warm-up and trend features</td><td class="num">2.16 vs 2.27</td><td><span class="tag yes">kept</span></td></tr>
+</tbody></table></div>
+
+<h2>Honest limits</h2>
+<div class="panel">
+<ul style="margin:0;padding-left:20px">
+<li><b>Few winners.</b> There are 30 usable Tour winners in training, 14 in validation and 5 in the test, so differences of a few percentage points are noise.</li>
+<li><b>Ranking is not better than a simple rule.</b> The model's average winner rank on the test (1.8) equals the points-rank rule's; its value is the probabilities, not the order.</li>
+<li><b>The test years were friendly.</b> Pogačar and Vingegaard dominated 2022 to 2026 and the model knew who they were.</li>
+<li><b>No inside information.</b> Injuries, illness, crashes, power data and team tactics are not in the data, and decide some Tours.</li>
+<li><b>Win probability only.</b> There is no podium or top-10 forecast.</li>
+</ul></div>
+
+<h2>Run it</h2>
+<pre>python collect_data.py                 # download and clean (Wikipedia, Wikidata)
+python build_db.py                     # SQLite database with checks
+python tour_features.py --all-grand-tours
+python score_test.py                   # the frozen recipe on 2022-2026 (once)
+python fit_final.py                    # fit on every Tour
+python predict.py --year 2027          # forecast, once the start list exists
+python explain.py                      # SHAP charts and report</pre>
+<footer>Data: Wikipedia (CC BY-SA 4.0), Wikidata (CC0), NASA POWER and Open-Meteo for weather normals, TidyTuesday 2020-04-07 for the early Tours. This page is generated from the results in <code>data/model/</code>; the numbers are from the validation and test reports.</footer>
+</div>
+<div class="tip" id="tip"></div>
+<script>
+const D = {
+ "validation": [
+  {
+   "year": 2008,
+   "winner": "Carlos Sastre",
+   "rank": 4,
+   "base_rank": 8,
+   "logloss": 2.63,
+   "prob": 0.072
+  },
+  {
+   "year": 2009,
+   "winner": "Alberto Contador",
+   "rank": 1,
+   "base_rank": 2,
+   "logloss": 1.171,
+   "prob": 0.31
+  },
+  {
+   "year": 2010,
+   "winner": "Andy Schleck",
+   "rank": 1,
+   "base_rank": 6,
+   "logloss": 1.361,
+   "prob": 0.256
+  },
+  {
+   "year": 2011,
+   "winner": "Cadel Evans",
+   "rank": 11,
+   "base_rank": 10,
+   "logloss": 4.265,
+   "prob": 0.014
+  },
+  {
+   "year": 2012,
+   "winner": "Bradley Wiggins",
+   "rank": 3,
+   "base_rank": 1,
+   "logloss": 2.525,
+   "prob": 0.08
+  },
+  {
+   "year": 2013,
+   "winner": "Chris Froome",
+   "rank": 2,
+   "base_rank": 1,
+   "logloss": 1.235,
+   "prob": 0.291
+  },
+  {
+   "year": 2014,
+   "winner": "Vincenzo Nibali",
+   "rank": 2,
+   "base_rank": 4,
+   "logloss": 1.112,
+   "prob": 0.329
+  },
+  {
+   "year": 2015,
+   "winner": "Chris Froome",
+   "rank": 1,
+   "base_rank": 4,
+   "logloss": 1.05,
+   "prob": 0.35
+  },
+  {
+   "year": 2016,
+   "winner": "Chris Froome",
+   "rank": 1,
+   "base_rank": 4,
+   "logloss": 1.258,
+   "prob": 0.284
+  },
+  {
+   "year": 2017,
+   "winner": "Chris Froome",
+   "rank": 1,
+   "base_rank": 2,
+   "logloss": 0.641,
+   "prob": 0.527
+  },
+  {
+   "year": 2018,
+   "winner": "Geraint Thomas",
+   "rank": 10,
+   "base_rank": 10,
+   "logloss": 4.848,
+   "prob": 0.008
+  },
+  {
+   "year": 2019,
+   "winner": "Egan Bernal",
+   "rank": 6,
+   "base_rank": 4,
+   "logloss": 2.927,
+   "prob": 0.054
+  },
+  {
+   "year": 2020,
+   "winner": "Tadej Poga\u010dar",
+   "rank": 6,
+   "base_rank": 2,
+   "logloss": 3.456,
+   "prob": 0.032
+  },
+  {
+   "year": 2021,
+   "winner": "Tadej Poga\u010dar",
+   "rank": 2,
+   "base_rank": 2,
+   "logloss": 1.82,
+   "prob": 0.162
+  }
+ ],
+ "test": [
+  {
+   "year": 2022,
+   "winner": "Jonas Vingegaard",
+   "winner_rank": 4,
+   "winner_prob": 0.077,
+   "top": [
+    {
+     "name": "Tadej Poga\u010dar",
+     "p": 0.52,
+     "won": false
+    },
+    {
+     "name": "Ben O'Connor",
+     "p": 0.102,
+     "won": false
+    },
+    {
+     "name": "Jack Haig",
+     "p": 0.087,
+     "won": false
+    },
+    {
+     "name": "Jonas Vingegaard",
+     "p": 0.077,
+     "won": true
+    },
+    {
+     "name": "Geraint Thomas",
+     "p": 0.048,
+     "won": false
+    },
+    {
+     "name": "Primo\u017e Rogli\u010d",
+     "p": 0.033,
+     "won": false
+    }
+   ]
+  },
+  {
+   "year": 2023,
+   "winner": "Jonas Vingegaard",
+   "winner_rank": 2,
+   "winner_prob": 0.305,
+   "top": [
+    {
+     "name": "Tadej Poga\u010dar",
+     "p": 0.416,
+     "won": false
+    },
+    {
+     "name": "Jonas Vingegaard",
+     "p": 0.305,
+     "won": true
+    },
+    {
+     "name": "Ben O'Connor",
+     "p": 0.073,
+     "won": false
+    },
+    {
+     "name": "Jai Hindley",
+     "p": 0.041,
+     "won": false
+    },
+    {
+     "name": "David Gaudu",
+     "p": 0.022,
+     "won": false
+    },
+    {
+     "name": "Enric Mas",
+     "p": 0.016,
+     "won": false
+    }
+   ]
+  },
+  {
+   "year": 2024,
+   "winner": "Tadej Poga\u010dar",
+   "winner_rank": 1,
+   "winner_prob": 0.324,
+   "top": [
+    {
+     "name": "Tadej Poga\u010dar",
+     "p": 0.324,
+     "won": true
+    },
+    {
+     "name": "Jonas Vingegaard",
+     "p": 0.185,
+     "won": false
+    },
+    {
+     "name": "Carlos Rodr\u00edguez",
+     "p": 0.143,
+     "won": false
+    },
+    {
+     "name": "Juan Ayuso",
+     "p": 0.079,
+     "won": false
+    },
+    {
+     "name": "Matteo Jorgenson",
+     "p": 0.042,
+     "won": false
+    },
+    {
+     "name": "Geraint Thomas",
+     "p": 0.036,
+     "won": false
+    }
+   ]
+  },
+  {
+   "year": 2025,
+   "winner": "Tadej Poga\u010dar",
+   "winner_rank": 1,
+   "winner_prob": 0.412,
+   "top": [
+    {
+     "name": "Tadej Poga\u010dar",
+     "p": 0.412,
+     "won": true
+    },
+    {
+     "name": "Jonas Vingegaard",
+     "p": 0.236,
+     "won": false
+    },
+    {
+     "name": "Jo\u00e3o Almeida",
+     "p": 0.073,
+     "won": false
+    },
+    {
+     "name": "Carlos Rodr\u00edguez",
+     "p": 0.064,
+     "won": false
+    },
+    {
+     "name": "Matteo Jorgenson",
+     "p": 0.037,
+     "won": false
+    },
+    {
+     "name": "Adam Yates",
+     "p": 0.033,
+     "won": false
+    }
+   ]
+  },
+  {
+   "year": 2026,
+   "winner": "Tadej Poga\u010dar",
+   "winner_rank": 1,
+   "winner_prob": 0.369,
+   "top": [
+    {
+     "name": "Tadej Poga\u010dar",
+     "p": 0.369,
+     "won": true
+    },
+    {
+     "name": "Jonas Vingegaard",
+     "p": 0.251,
+     "won": false
+    },
+    {
+     "name": "Florian Lipowitz",
+     "p": 0.117,
+     "won": false
+    },
+    {
+     "name": "Isaac del Toro",
+     "p": 0.043,
+     "won": false
+    },
+    {
+     "name": "Matteo Jorgenson",
+     "p": 0.025,
+     "won": false
+    },
+    {
+     "name": "Matthew Riccitello",
+     "p": 0.024,
+     "won": false
+    }
+   ]
+  }
+ ],
+ "importance": [
+  {
+   "f": "stage_races_share_of_field_best",
+   "g": "form",
+   "v": 0.321
+  },
+  {
+   "f": "points_rank_12m",
+   "g": "form",
+   "v": 0.249
+  },
+  {
+   "f": "stage_races_points_change",
+   "g": "trend",
+   "v": 0.141
+  },
+  {
+   "f": "height_m",
+   "g": "profile",
+   "v": 0.139
+  },
+  {
+   "f": "abandon_rate_prev",
+   "g": "history",
+   "v": 0.139
+  },
+  {
+   "f": "gt_starts_career",
+   "g": "trend",
+   "v": 0.13
+  },
+  {
+   "f": "bmi",
+   "g": "profile",
+   "v": 0.11
+  },
+  {
+   "f": "stage_races_rank_in_field",
+   "g": "form",
+   "v": 0.099
+  },
+  {
+   "f": "stage_races_share_change",
+   "g": "trend",
+   "v": 0.089
+  },
+  {
+   "f": "best_gt_rank_prev_year",
+   "g": "trend",
+   "v": 0.085
+  },
+  {
+   "f": "prep_race_best_rank",
+   "g": "results",
+   "v": 0.075
+  },
+  {
+   "f": "points_one_day_12m",
+   "g": "form",
+   "v": 0.066
+  },
+  {
+   "f": "route_n_flat_stages",
+   "g": "route",
+   "v": 0.059
+  },
+  {
+   "f": "podiums_prev",
+   "g": "history",
+   "v": 0.056
+  },
+  {
+   "f": "best_classic_rank_12m",
+   "g": "results",
+   "v": 0.051
+  }
+ ],
+ "groups": [
+  {
+   "g": "form",
+   "v": 0.338
+  },
+  {
+   "g": "trend",
+   "v": 0.232
+  },
+  {
+   "g": "profile",
+   "v": 0.136
+  },
+  {
+   "g": "history",
+   "v": 0.1
+  },
+  {
+   "g": "results",
+   "v": 0.1
+  },
+  {
+   "g": "route",
+   "v": 0.076
+  },
+  {
+   "g": "team",
+   "v": 0.01
+  },
+  {
+   "g": "official",
+   "v": 0.007
+  }
+ ],
+ "replay2026": [
+  {
+   "name": "Tadej Poga\u010dar",
+   "p": 0.374,
+   "actual": 1
+  },
+  {
+   "name": "Jonas Vingegaard",
+   "p": 0.346,
+   "actual": null
+  },
+  {
+   "name": "Florian Lipowitz",
+   "p": 0.129,
+   "actual": null
+  },
+  {
+   "name": "Isaac del Toro",
+   "p": 0.022,
+   "actual": 3
+  },
+  {
+   "name": "Jai Hindley",
+   "p": 0.014,
+   "actual": 15
+  },
+  {
+   "name": "Tobias Halland Johannessen",
+   "p": 0.011,
+   "actual": 12
+  }
+ ],
+ "summary": {
+  "val_ll": 2.164,
+  "val_rank": 3.64,
+  "val_top1": 5,
+  "val_top3": 9,
+  "test_top1": 3,
+  "test_ll": 1.352,
+  "n_tours": 37,
+  "n_rows": 6968,
+  "n_feat": 67,
+  "n_train_tours": 30
+ }
+};
+const NS="http://www.w3.org/2000/svg";
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const tip=document.getElementById("tip");
+function el(tag,attrs,parent,text){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(text!==undefined)e.textContent=text;if(parent)parent.appendChild(e);return e}
+function svg(w,h,parent){const s=el("svg",{viewBox:`0 0 ${w} ${h}`,role:"img"},parent);return s}
+function hover(node,html){node.addEventListener("mousemove",e=>{tip.innerHTML=html;tip.style.opacity=1;tip.style.left=Math.min(e.clientX+14,innerWidth-270)+"px";tip.style.top=(e.clientY+14)+"px"});node.addEventListener("mouseleave",()=>tip.style.opacity=0)}
+const pct=p=>(p*100).toFixed(0)+"%";
+
+// headline cards
+(function(){
+  const s=D.summary;
+  const cards=[
+    [`${s.test_top1} of 5`,"test Tours where the real winner was the model's first pick (2022-2026)"],
+    [s.test_ll.toFixed(2),"test log-loss; validation "+s.val_ll.toFixed(2)+" (uniform guess: 5.2)"],
+    [`${s.n_tours} Tours`,`${s.n_rows.toLocaleString("en")} rider entries, ${s.n_feat} features, ${s.n_train_tours} usable winners to learn from`],
+    ["Frozen first","the recipe was committed before the test years were scored"]];
+  const c=document.getElementById("cards");
+  cards.forEach(([n,t])=>{const d=document.createElement("div");d.className="card";d.innerHTML=`<div class="n">${n}</div><div class="t">${t}</div>`;c.appendChild(d)});
+})();
+
+// test small multiples
+(function(){
+  const g=document.getElementById("testgrid");
+  D.test.forEach(t=>{
+    const box=document.createElement("div");box.className="panel mini";
+    box.innerHTML=`<h3>${t.year}</h3><p class="cap">Winner: ${t.winner}, ranked ${t.winner_rank} with ${pct(t.winner_prob)}</p>`;
+    const W=420,rowH=30,H=rowH*t.top.length+6,s=svg(W,H,box);
+    const left=132,right=44,max=Math.max(...t.top.map(x=>x.p),.4);
+    t.top.forEach((r,i)=>{
+      const y=i*rowH+4,w=Math.max(2,(W-left-right)*r.p/max);
+      el("text",{x:left-8,y:y+16,"text-anchor":"end","font-size":13},s,r.name);
+      const bar=el("rect",{x:left,y:y+3,width:w,height:18,rx:4,fill:r.won?css("--s2"):css("--s1"),opacity:r.won?1:.85},s);
+      el("text",{x:left+w+6,y:y+16,"font-size":13,class:"m"},s,pct(r.p));
+      hover(bar,`<b>${r.name}</b><br>${(r.p*100).toFixed(1)}% to win${r.won?" (won)":""}`);
+    });
+    if(!t.top.some(x=>x.won)){
+      const p=document.createElement("p");p.className="cap";p.textContent=`${t.winner} is outside the top 6 shown (${pct(t.winner_prob)}).`;box.appendChild(p)}
+    g.appendChild(box);
+  });
+  const n=D.test;
+  document.getElementById("testnote").innerHTML=`<b>Reading it:</b> the real winner was first in ${n.filter(x=>x.winner_rank===1).length} of 5 Tours and second or fourth in the other two. In 2022 and 2023 the model preferred Pogačar to Vingegaard, who won; only five Tours, so this shows the model is sensible, not that it is precise.`;
+})();
+
+// validation: winner rank by year
+(function(){
+  const v=D.validation,W=960,H=330,m={l:46,r:150,t:14,b:36},s=svg(W,H,document.getElementById("valchart"));
+  const x=i=>m.l+(W-m.l-m.r)*i/(v.length-1),maxR=12,y=r=>m.t+(H-m.t-m.b)*(Math.min(r,maxR)-1)/(maxR-1);
+  [1,3,5,8,12].forEach(r=>{el("line",{x1:m.l,x2:W-m.r,y1:y(r),y2:y(r),stroke:css("--grid")},s);el("text",{x:m.l-8,y:y(r)+4,"text-anchor":"end","font-size":12,class:"m"},s,r===12?"12+":r)});
+  el("text",{x:m.l-40,y:m.t+6,"font-size":12,class:"m"},s,"rank");
+  v.forEach((d,i)=>el("text",{x:x(i),y:H-12,"text-anchor":"middle","font-size":12,class:"m"},s,d.year));
+  const line=(key,col)=>{
+    const pts=v.map((d,i)=>`${x(i)},${y(d[key])}`).join(" ");
+    el("polyline",{points:pts,fill:"none",stroke:col,"stroke-width":2,"stroke-linejoin":"round",opacity:.9},s);
+    v.forEach((d,i)=>{const c=el("circle",{cx:x(i),cy:y(d[key]),r:5,fill:col,stroke:css("--surface"),"stroke-width":2},s);
+      hover(c,`<b>${d.year}</b>: ${d.winner}<br>model rank ${d.rank}, points-rank rule ${d.base_rank}<br>win probability ${pct(d.prob)}`)});
+  };
+  line("base_rank",css("--s2"));line("rank",css("--s1"));
+  const last=v[v.length-1];
+  el("text",{x:W-m.r+10,y:y(last.rank)+(last.rank===last.base_rank?-4:4),"font-size":13,fill:css("--s1"),style:"fill:"+css("--s1")+";font-weight:600"},s,"model");
+  el("text",{x:W-m.r+10,y:y(last.base_rank)+(last.rank===last.base_rank?14:4),"font-size":13,style:"fill:"+css("--s2")+";font-weight:600"},s,"points-rank rule");
+  const mean=k=>(v.reduce((a,d)=>a+d[k],0)/v.length).toFixed(1);
+  const t=document.getElementById("valtable");
+  t.innerHTML=`<table><thead><tr><th>Year</th><th>Winner</th><th>Model rank</th><th>Points-rank rule</th><th>Win probability</th></tr></thead><tbody>`+v.map(d=>`<tr><td>${d.year}</td><td>${d.winner}</td><td class="num">${d.rank}</td><td class="num">${d.base_rank}</td><td class="num">${pct(d.prob)}</td></tr>`).join("")+`<tr><td colspan="2"><b>Average</b></td><td class="num"><b>${mean("rank")}</b></td><td class="num"><b>${mean("base_rank")}</b></td><td></td></tr></tbody></table>`;
+})();
+
+// horizontal bar helper
+function hbars(host,rows,opt){
+  const W=opt.W||960,rowH=opt.rowH||38,m={l:opt.l,r:50,t:4,b:4},H=rowH*rows.length+m.t+m.b,s=svg(W,H,host);
+  const max=opt.max||Math.max(...rows.map(r=>r.v));
+  rows.forEach((r,i)=>{
+    const y=m.t+i*rowH,w=Math.max(2,(W-m.l-m.r)*r.v/max);
+    el("text",{x:m.l-10,y:y+rowH/2+4,"text-anchor":"end","font-size":13},s,r.label);
+    const b=el("rect",{x:m.l,y:y+6,width:w,height:rowH-14,rx:4,fill:r.col||css("--s1"),opacity:r.col?1:.85},s);
+    el("text",{x:m.l+w+8,y:y+rowH/2+4,"font-size":13,class:"m"},s,r.txt);
+    hover(b,r.tip||r.label);
+  });
+}
+(function(){
+  const J=[["Guess at random (uniform)",5.19,"ref"],["Random forest, all 70 features",2.61],["Boosted trees, 50 clustered features",2.45],["Boosted trees, tuned",2.23],["Plus warm-up and trend features (frozen recipe)",2.16,"final"]];
+  hbars(document.getElementById("journey"),J.map(([l,v,k])=>({label:l,v,txt:v.toFixed(2),col:k==="ref"?css("--grid"):k==="final"?css("--s2"):null,tip:`<b>${l}</b><br>validation log-loss ${v.toFixed(2)}`})),{l:330,rowH:46});
+})();
+(function(){
+  const rows=D.importance.slice(0,15).map(r=>({label:r.f.replace(/_/g," "),v:r.v,txt:r.v.toFixed(2),tip:`<b>${r.f}</b><br>group: ${r.g}<br>mean |SHAP| ${r.v}`}));
+  hbars(document.getElementById("imp"),rows,{l:200,rowH:30,W:480});
+  const g=D.groups.map(r=>({label:r.g,v:r.v,txt:pct(r.v),tip:`<b>${r.g}</b><br>${pct(r.v)} of total SHAP`}));
+  hbars(document.getElementById("groups"),g,{l:60,rowH:34,W:480});
+})();
+</script>
+</body>
+</html>

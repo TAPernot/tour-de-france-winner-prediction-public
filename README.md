@@ -1,3 +1,17 @@
+# Tour de France winner prediction
+
+![Results overview](docs/img/overview.png)
+
+**Results page:** open [`docs/index.html`](docs/index.html) in a browser (one file, no downloads; charts follow light or dark mode).
+
+| | |
+|---|---|
+| Test Tours 2022-2026 (scored once, recipe frozen first) | winner ranked first in 3 of 5, log-loss 1.35 |
+| Validation Tours 2008-2021 | log-loss 2.16, winner first in 5 of 14, top 3 in 9 of 14 |
+| Model | boosted trees, 67 features known on the first day of the race |
+
+---
+
 # Tour de France winner prediction: data collection pipeline
 
 Step 1 of the project in `Project specification`: collect the data needed to answer
