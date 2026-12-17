@@ -1,0 +1,19 @@
+# environments
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# personal settings (your email for the Wikimedia User-Agent)
+contact.txt
+.env
+
+# downloaded and generated data: rebuild with `python collect_data.py`
+data/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+*.ipynb_checkpoints

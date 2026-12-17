@@ -1,0 +1,403 @@
+table,column,type,description,source,how_calculated,availability,relevance_to_question
+races,race_id,string,"Race edition, '<race_slug>_<year>', e.g. tour-de-france_2024",Derived,race_slug + '_' + year,key,Joins every race-level table
+races,race_slug,string,"Race: tour-de-france, giro-d-italia, vuelta-a-espana, dauphine, tour-de-suisse, paris-nice, tirreno-adriatico, volta-a-catalunya, itzulia-basque-country, tour-de-romandie, milan-san-remo, tour-of-flanders, paris-roubaix, liege-bastogne-liege, il-lombardia, strade-bianche, amstel-gold-race, fleche-wallonne, clasica-san-sebastian",Derived,,key,Tells the Tour apart from context races
+races,race_category,string,"tour, grand-tour, week-race, monument (the five biggest classics) or classic",Derived,config.RACE_CATEGORY,metadata,Picks the points scale; one-day results say more about puncheurs than GC riders
+races,year,int,Season,Derived,,key,Time axis: split train/test by year
+races,page_title,string,Wikipedia article used for dates and route,Wikipedia,First of the candidate titles that exists,metadata,
+races,start_date,date,First day of the race,Wikipedia,Infobox 'Dates' row,pre-race,Defines 'before the race': only data dated before the Tour's start_date may feed a prediction
+races,end_date,date,Last day of the race,Wikipedia,Infobox 'Dates' row,pre-race,A context race counts as pre-Tour form only if end_date < Tour start_date (the Vuelta never does in the same season)
+races,is_target_race,bool,True for the Tour de France,Derived,,metadata,
+races,results_coverage,string,"'full' (every starter), 'top10', or 'none' (page found but no classification table parsed)",Derived,,metadata,Week-race features can only use top-10 finishes
+races,n_stages,int,Number of stages incl. prologue (Tour only),Wikipedia,Rows of the stage table,pre-race,Route feature
+races,total_km,float,Total distance (Tour only),Derived,Sum of stages.distance_km,pre-race,Route feature
+stages,stage_id,string,"Stage, e.g. tour-de-france_2024_stage-14; prologue = stage-0",Derived,race_id + stage_label,key,
+stages,race_id,string,Tour edition,Derived,,key,
+stages,year,int,Season,Derived,,key,
+stages,stage_label,string,Stage number; '0' = prologue; may carry a/b for split stages,Wikipedia,"Stage column, 'P' -> '0'",pre-race,
+stages,date,date,Stage date,Wikipedia,Date column + year,pre-race,
+stages,course,string,"Start and finish as written, e.g. 'Pau to Saint-Lary-Soulan'",Wikipedia,,pre-race,
+stages,departure,string,Start town,Derived,Text before ' to ' in course,pre-race,
+stages,arrival,string,Finish town,Derived,Text after ' to ' in course,pre-race,Summit finishes favour climbers
+stages,distance_km,float,Stage length in km,Wikipedia,Distance column,pre-race,"Route difficulty: total km, km of time trial"
+stages,stage_type_raw,string,"Stage type as Wikipedia writes it, e.g. 'Mountain stage', 'Individual time trial'",Wikipedia,Type column,pre-race,
+stages,stage_type,string,"flat, hilly, mountain, individual_time_trial, team_time_trial, other",Derived,Keyword mapping of stage_type_raw (same mapping as tt_stages),pre-race,"Route difficulty: count of mountain stages, km of ITT"
+stages,stage_winner,string,Stage winner (rider or team),Wikipedia,,post-race,Lagged only: previous Tour stage wins
+startlists,race_id,string,Tour edition,Derived,,key,
+startlists,year,int,Season,Derived,,key,
+startlists,rider_id,string,Rider: Wikidata id (e.g. Q26904312); 'wp:<title>' if no Wikidata item; 'name:<name_key>' if no article,Derived,Article title -> redirects resolved -> Wikidata id,key,Defines who can win: the prediction population
+startlists,wiki_title,string,Rider's Wikipedia article as linked from the list (may be a redirect),Wikipedia,,metadata,
+startlists,rider_name,string,Rider name,Wikipedia,,metadata,
+startlists,name_key,string,Normalised name for cross-source joins,Derived,"Accent-free lowercase tokens, sorted, joined with '-'",key,
+startlists,nationality,string,Country name,Wikipedia,,pre-race,Weak feature
+startlists,team_name,string,Team at the Tour (season name),Wikipedia,,pre-race,Group riders into teams for team-strength features
+startlists,bib_number,int,"Race number. Team leaders wear x1 (1, 11, 21...)",Wikipedia,No. column,pre-race,Strong signal of who the team rides for
+startlists,is_team_leader_bib,bool,Bib number ends in 1,Derived,bib_number % 10 == 1,pre-race,Designated team leader
+startlists,age,int,Age at the Tour,Wikipedia,Age column,pre-race,Winners cluster around 25-32
+results,race_id,string,Race edition,Derived,,key,
+results,race_slug,string,Race,Derived,,key,
+results,year,int,Season,Derived,,key,
+results,rank,int,Final GC position; empty when the rider did not finish,Wikipedia,"Pos. column of rider list, or Rank of the final GC table",post-race,Tour: the target. Earlier Tours / Grand Tours / pre-Tour week races: the main 'historical performance' features
+results,status,string,"finished, DNF (abandoned), DNS (did not start a stage), OTL (outside time limit or eliminated), DSQ (disqualified, including results stripped later, e.g. Contador 2010, Kohl 2008)",Derived,"Parsed from Pos., e.g. 'DNF-12', 'DNF (AB-12)'; then corrected with the race page's official final GC (top 10): riders missing from it after a title was reassigned become DSQ and the rest move up",post-race,Lagged: previous abandons
+results,left_on_stage,string,Stage on which a non-finisher left; '0' = prologue,Derived,Parsed from Pos.,post-race,Crash / illness history
+results,rider_id,string,Rider,Derived,See startlists.rider_id,key,
+results,rider_name,string,Rider name,Wikipedia,,metadata,
+results,name_key,string,Normalised name,Derived,,key,
+results,nationality,string,Country,Wikipedia,,pre-race,
+results,team_name,string,Team,Wikipedia,,pre-race,
+results,gap_s,float,"Seconds behind the winner (0 for the winner). Tour 1991-2011 (most years): only the top 10, taken from the race page, since the rider lists have no time column",Derived,"'+ 1h 22' 34""' -> 4954",post-race,Lagged: how close a rider came
+results,total_time_s,float,Rider's total time in seconds,Derived,Winner's time + gap_s,post-race,
+results,results_coverage,string,'full' or 'top10' (see races),Derived,,metadata,A rider missing from a 'top10' race did not finish top 10; it does not mean they did not start
+tour_participation,race_id,string,Tour edition,Derived,,key,
+tour_participation,year,int,Season,Derived,,key,"Split train/test by year, never randomly"
+tour_participation,rider_id,string,Rider,Derived,,key,
+tour_participation,rider_name,string,Rider name,Derived,,metadata,
+tour_participation,name_key,string,Normalised name,Derived,,key,
+tour_participation,team_name,string,Team at the Tour,Derived,,pre-race,
+tour_participation,gc_rank,int,Final GC position; empty = did not finish,Derived,From results,target,Ranking target; also the source of 'previous Tour finishes' for later years
+tour_participation,status,string,finished / DNF / DNS / OTL / DSQ,Derived,From results,target,
+tour_participation,left_on_stage,string,Stage a non-finisher left on,Derived,From results,target,
+tour_participation,gc_gap_s,float,Seconds behind the winner,Derived,From results.gap_s,target,Alternative regression target
+tour_participation,gc_available,bool,False for an --upcoming Tour (not raced yet),Derived,,metadata,Rows with false are the prediction set
+tour_participation,finished,bool,Rider reached Paris,Derived,gc_rank not empty,target,Lagged: previous DNFs
+tour_participation,is_winner,bool,Won the Tour,Derived,gc_rank == 1,target,THE target: the Random Forest predicts P(is_winner)
+tour_participation,is_top3,bool,Podium,Derived,gc_rank <= 3,target,"Secondary target, eases the 1-in-180 imbalance"
+tour_participation,is_top10,bool,Top 10,Derived,gc_rank <= 10,target,Secondary target
+tour_participation,title_annulled,bool,Rank-1 row in 1999-2005 (Armstrong's annulled wins),Derived,year in 1999-2005 and gc_rank == 1,metadata,Drop or relabel these years
+riders,rider_id,string,Rider,Derived,See startlists.rider_id,key,
+riders,wikidata_qid,string,Wikidata item id,Wikidata,Wikipedia pageprops,key,
+riders,wiki_title,string,Wikipedia article (after redirects),Wikipedia,,metadata,
+riders,rider_name,string,Name (latest seen),Wikipedia,,metadata,
+riders,name_key,string,Normalised name,Derived,,key,
+riders,nationality,string,Country (latest seen),Wikipedia,,pre-race,Weak
+riders,birthdate,date,Date of birth,Wikidata,"Wikidata P569, else the sort key of the Age column on Wikipedia",pre-race,Age at Tour start = start_date - birthdate
+riders,birthdate_source,string,wikidata or wikipedia,Derived,,metadata,
+riders,height_m,float,Height in metres; often missing,Wikidata,"P2048, cm converted to m",current,"Rider characteristic; only filled for better-known riders, so treat missing as its own category"
+riders,weight_kg,float,"Weight in kg; often missing, and today's value",Wikidata,P2067,current,Climbing ability (with height); same caveat
+rider_crosswalk,name_key,string,Normalised name used in TidyTuesday tables,Derived,,key,
+rider_crosswalk,rider_id,string,Matching rider_id,Derived,Equal name_key,key,
+rider_crosswalk,match,string,"'unique', or 'ambiguous' when two riders share the name (check by hand)",Derived,,metadata,
+stage_weather,stage_id,string,Stage,Derived,,key,Join to stages
+stage_weather,race_id,string,Tour edition,Derived,,key,
+stage_weather,year,int,Season,Derived,,key,
+stage_weather,date,date,Stage date,Wikipedia,,pre-race,
+stage_weather,finish_town,string,Finish town (text before any bracket),Wikipedia,,pre-race,
+stage_weather,finish_wiki_title,string,"Wikipedia article of the finish town, when linked",Wikipedia,,metadata,
+stage_weather,latitude,float,Finish latitude,Wikidata / Open-Meteo,Wikidata P625 of the town; otherwise Open-Meteo geocoding of the name (Tour countries preferred),pre-race,
+stage_weather,longitude,float,Finish longitude,Wikidata / Open-Meteo,As latitude,pre-race,
+stage_weather,coord_source,string,wikidata or geocoded (empty = not found),Derived,,metadata,Spot-check geocoded rows
+stage_weather,clim_t_mean_c,float,"Normal mean temperature for that month at the finish, deg C",NASA POWER,"MERRA-2 monthly climatology, parameter T2M",pre-race,Heat favours some riders; hot Tours raise abandon risk
+stage_weather,clim_t_max_c,float,"Normal average daily maximum temperature, deg C",NASA POWER,T2M_MAX_AVG,pre-race,Same
+stage_weather,clim_precip_mm_day,float,"Normal rainfall, mm per day",NASA POWER,PRECTOTCORR,pre-race,Wet descents and crash risk
+stage_weather,clim_wind_mean_kmh,float,"Normal mean wind speed at 10 m, km/h",NASA POWER,WS10M x 3.6,pre-race,Crosswind / echelon risk on flat stages
+stage_weather,clim_wind_max_kmh,float,"Normal average daily maximum wind speed, km/h",NASA POWER,WS10M_MAX_AVG x 3.6,pre-race,Same
+stage_weather,clim_wind_dir_deg,float,"Normal wind direction (where it blows from), degrees",NASA POWER,WD10M,pre-race,Head/tail wind on the stage's direction
+stage_weather,clim_period,string,"Years the normals average over (a fixed recent period, e.g. 2001-2025)",NASA POWER,,metadata,"Normals for old Tours use later years too; weather is not an outcome, so this does not leak results"
+stage_weather,act_t_mean_c,float,"Actual mean temperature on the stage day, deg C",Open-Meteo,"ERA5 reanalysis daily, Europe/Paris day",post-race,Describe past races only
+stage_weather,act_t_max_c,float,"Actual maximum temperature, deg C",Open-Meteo,,post-race,Describe past races only
+stage_weather,act_precip_mm,float,"Actual rainfall, mm",Open-Meteo,,post-race,Describe past races only
+stage_weather,act_wind_max_kmh,float,"Actual maximum wind speed at 10 m, km/h",Open-Meteo,,post-race,Describe past races only
+stage_weather,act_wind_dir_deg,float,"Actual dominant wind direction, degrees",Open-Meteo,,post-race,Describe past races only
+stage_wins,stage_id,string,"Stage, e.g. giro-d-italia_2024_stage-16",Derived,race_id + stage_label,key,
+stage_wins,race_id,string,Race edition,Derived,,key,
+stage_wins,race_slug,string,Race,Derived,,key,
+stage_wins,year,int,Season,Derived,,key,
+stage_wins,date,date,Stage date,Wikipedia,Date column + year,post-race,Only stages before the Tour start count as form
+stage_wins,stage_label,string,Stage number; '0' = prologue,Wikipedia,,key,
+stage_wins,stage_type,string,"flat, hilly, mountain, individual_time_trial, other",Derived,Keyword mapping of the Type column,post-race,Mountain and time-trial wins say most about GC ability
+stage_wins,rider_id,string,Winner,Derived,Same id rules as results,key,
+stage_wins,rider_name,string,Winner's name as written,Wikipedia,'Winner' / 'Stage winner' column of the stage table,metadata,
+race_points,point_id,int,"Row number (surrogate key, added by build_db.py; not in the CSV)",Derived,,key,
+race_points,race_id,string,Race edition,Derived,,key,
+race_points,race_slug,string,Race,Derived,,key,
+race_points,year,int,Season,Derived,,key,
+race_points,date,date,"When the points were earned: race end date for a result, stage date for a stage win",Derived,races.end_date or stage_wins.date,post-race,Window filter: only dates before the Tour start may count
+race_points,category,string,"tour, grand-tour, week-race, monument, classic",Derived,races.race_category,metadata,
+race_points,source,string,'result' (final classification place) or 'stage_win',Derived,,key,
+race_points,stage_id,string,"Stage, for stage wins; empty for results",Derived,,key,
+race_points,rank,int,Place (1-10); 1 for stage wins,Wikipedia,,post-race,
+race_points,rider_id,string,Rider,Derived,,key,
+race_points,rider_name,string,Rider's name as written,Wikipedia,,metadata,
+race_points,points,float,Points for this result,Derived,"POINTS_TOP10[category][rank-1] or STAGE_WIN_POINTS[category] (config.py). Tour 1300 for a win, Giro/Vuelta 1100, monuments 800, other classics and week races 500; stage wins 210 / 180 / 60",post-race,"Lagged only, via tour_form_points"
+tour_form_points,race_id,string,Tour edition,Derived,,key,Join to tour_participation
+tour_form_points,year,int,Season,Derived,,key,
+tour_form_points,rider_id,string,Rider,Derived,,key,
+tour_form_points,points_12m,float,UCI-style points in the 365 days before the Tour's first stage,Derived,Sum of race_points.points with window_start <= date <= window_end,pre-race,Recent all-round form; the stand-in for UCI points
+tour_form_points,points_rank_12m,int,Rank of points_12m among every rider who scored in the window (empty = no points),Derived,"Descending rank, ties share the best rank",pre-race,Stand-in for the UCI ranking position
+tour_form_points,points_rank_in_field,int,Rank of points_12m among this Tour's starters,Derived,"As above, starters only",pre-race,Who the favourites are in this field
+tour_form_points,points_stage_races_12m,float,"Part of points_12m from final classifications of the Tour, Giro, Vuelta and week races",Derived,,pre-race,GC ability: the closest to what wins the Tour
+tour_form_points,points_one_day_12m,float,Part of points_12m from monuments and classics,Derived,,pre-race,Puncheur / classics profile; usually not a GC contender
+tour_form_points,points_stage_wins_12m,float,Part of points_12m from stage wins,Derived,,pre-race,Sprinters and climbers both win stages: combine with stage_wins.stage_type
+tour_form_points,n_scoring_results_12m,int,Number of scored results in the window,Derived,,pre-race,Consistency
+tour_form_points,window_start,date,First day counted (Tour start - 365 days),Derived,,metadata,
+tour_form_points,window_end,date,Last day counted (the day before the Tour starts),Derived,,metadata,
+uci_rankings_official,year,int,Season,Wikipedia,,key,"Use the previous season's table for a Tour, never the same season's"
+uci_rankings_official,rank,int,Official rank at season end,Wikipedia,"'<year> UCI ProTour' (2005-08), 'UCI World Ranking' (2009-10), 'UCI World Tour' (2011-18), Individual table",post-race,Lagged by one season: ranking going into the Tour
+uci_rankings_official,rider_id,string,Rider,Derived,,key,
+uci_rankings_official,rider_name,string,Rider's name as written,Wikipedia,,metadata,
+uci_rankings_official,nationality,string,Nationality,Wikipedia,,metadata,
+uci_rankings_official,team_name,string,Team at season end,Wikipedia,,metadata,
+uci_rankings_official,points,float,Official points (the scale changed several times: compare within a season only),Wikipedia,,post-race,Checks how close race_points comes to the official ranking
+tt_winners,year,int,Season,TidyTuesday 2020-04-07,From start_date,key,
+tt_winners,edition,int,Edition number,TidyTuesday 2020-04-07,,metadata,
+tt_winners,start_date,date,First day of the Tour,TidyTuesday 2020-04-07,,pre-race,
+tt_winners,winner_name,string,Winner (still lists Armstrong for 1999-2005),TidyTuesday 2020-04-07,,target,Cross-check of Wikipedia labels; history back to 1903
+tt_winners,name_key,string,Normalised name,Derived,,key,
+tt_winners,winner_team,string,Winner's team,TidyTuesday 2020-04-07,,metadata,
+tt_winners,race_distance_km,float,Total Tour distance,TidyTuesday 2020-04-07,,pre-race,Route feature for old editions
+tt_winners,winning_time_h,float,Winner's total time in hours,TidyTuesday 2020-04-07,,post-race,
+tt_winners,winning_margin_h,float,Margin to 2nd place in hours,TidyTuesday 2020-04-07,,post-race,
+tt_winners,stage_wins,int,Stages won by the winner,TidyTuesday 2020-04-07,,post-race,
+tt_winners,stages_led,int,Days in yellow,TidyTuesday 2020-04-07,,post-race,
+tt_winners,height_m,float,Winner's height,TidyTuesday 2020-04-07,,pre-race,Profile of a typical winner
+tt_winners,weight_kg,float,Winner's weight,TidyTuesday 2020-04-07,,pre-race,Profile of a typical winner
+tt_winners,age,int,Winner's age,TidyTuesday 2020-04-07,,pre-race,Profile of a typical winner
+tt_winners,born,date,Winner's birth date,TidyTuesday 2020-04-07,,pre-race,
+tt_winners,nationality,string,Winner's nationality,TidyTuesday 2020-04-07,Leading spaces stripped,pre-race,
+tt_stages,year,int,Season,TidyTuesday 2020-04-07,From date,key,
+tt_stages,stage_label,string,Stage number; '0' = prologue,Derived,'P' -> '0',key,
+tt_stages,date,date,Stage date,TidyTuesday 2020-04-07,,pre-race,
+tt_stages,distance_km,float,Stage length,TidyTuesday 2020-04-07,,pre-race,Route difficulty before 1990
+tt_stages,origin,string,Start town,TidyTuesday 2020-04-07,,pre-race,
+tt_stages,destination,string,Finish town,TidyTuesday 2020-04-07,,pre-race,
+tt_stages,stage_type_raw,string,Stage type as written in the source (18 spellings),TidyTuesday 2020-04-07,,pre-race,
+tt_stages,stage_type,string,"flat, hilly, mountain, individual_time_trial, team_time_trial, other",Derived,Keyword mapping of stage_type_raw,pre-race,"Route difficulty: count of mountain stages, km of TT"
+tt_stages,stage_winner,string,Stage winner,TidyTuesday 2020-04-07,,post-race,
+tt_stages,stage_winner_country,string,Stage winner's country code,TidyTuesday 2020-04-07,,post-race,
+tt_stage_results,result_id,int,"Row number (surrogate key, added by build_db.py; not in the CSV): the source has a few exact duplicates",Derived,,key,
+tt_stage_results,year,int,Season,TidyTuesday 2020-04-07,,key,
+tt_stage_results,edition,int,Edition,TidyTuesday 2020-04-07,,metadata,
+tt_stage_results,stage_label,string,Stage; '0' = prologue,Derived,From stage_results_id,key,
+tt_stage_results,rank,int,Stage position; empty when not ranked,TidyTuesday 2020-04-07,Numeric part of rank,post-race,Lagged stage-performance features for pre-1990 history
+tt_stage_results,status,string,"'finished', or DNF / DNS / OTL / DSQ / DF / NQ",Derived,Non-numeric rank values,post-race,
+tt_stage_results,rider_name,string,Rider (Surname First),TidyTuesday 2020-04-07,,metadata,
+tt_stage_results,name_key,string,"Normalised name, join to riders via rider_crosswalk",Derived,,key,
+tt_stage_results,age,int,Age,TidyTuesday 2020-04-07,,pre-race,
+tt_stage_results,team,string,Team,TidyTuesday 2020-04-07,,pre-race,
+tt_stage_results,points,float,Points-classification points,TidyTuesday 2020-04-07,,post-race,
+tt_stage_results,bib_number,int,Race number,TidyTuesday 2020-04-07,,pre-race,
+tour_features,race_id,string,Tour edition,Derived,,key,Join key
+tour_features,year,int,Season,Derived,,key,Split train and test by year
+tour_features,race_slug,string,"Race: tour-de-france, giro-d-italia or vuelta-a-espana",Derived,races.race_slug,key,Which Grand Tour the row is from (the default build has only the Tour)
+tour_features,rider_id,string,Rider,Derived,,key,Join key
+tour_features,rider_name,string,Rider's name as written,Derived,,key,Reading results
+tour_features,tour_start,date,First day of the Tour: the 'as of' date for every feature,Derived,races.start_date,metadata,Defines before the race
+tour_features,gc_available,bool,True when the Tour has been raced and its result is known (False for an upcoming Tour),Derived,tour_participation.gc_available,metadata,Rows with False have no target
+tour_features,title_annulled,bool,True for the rank-1 rider of 1999-2005 (Armstrong's annulled wins),Derived,tour_participation.title_annulled,metadata,Those labels are not official
+tour_features,train_ok,bool,True when the row has a usable target: the Tour is finished and the year is not 1999-2005,Derived,gc_available and year not in 1999-2005,metadata,Filter training rows with this
+tour_features,y_winner,bool,Won the Tour,Derived,tour_participation.is_winner,target,The question: who wins
+tour_features,y_top3,bool,Finished on the podium,Derived,tour_participation.is_top3,target,Softer target; 3x more positives
+tour_features,y_top10,bool,Finished in the top 10,Derived,tour_participation.is_top10,target,Softer target; 10x more positives
+tour_features,y_gc_rank,int,Final GC rank; empty for non-finishers,Derived,tour_participation.gc_rank,target,Regression or ranking target
+tour_features,is_giro,bool,The row is from the Giro d'Italia,Derived,race_slug == giro-d-italia,pre-race,Lets a model trained on all Grand Tours tell them apart
+tour_features,is_vuelta,bool,The row is from the Vuelta a Espana,Derived,race_slug == vuelta-a-espana,pre-race,Lets a model trained on all Grand Tours tell them apart
+tour_features,tours_prev,int,Tours the rider started in earlier years (data starts 1990),Derived,Count of earlier tour_participation rows,pre-race,Experience; the first Tours in the data have no history
+tour_features,is_tour_debutant,bool,No earlier Tour in the data,Derived,tours_prev == 0,pre-race,Debutants rarely win; empty history columns are not 'bad results'
+tour_features,tours_finished_prev,int,Earlier Tours finished,Derived,Count of finished = true,pre-race,Durability
+tour_features,tours_abandoned_prev,int,"Earlier Tours not finished (DNF, DNS, OTL, DSQ)",Derived,Count of finished = false,pre-race,"Durability, crash and illness history"
+tour_features,abandon_rate_prev,float,Share of earlier Tours not finished,Derived,tours_abandoned_prev / tours_prev,pre-race,Durability
+tour_features,best_rank_prev,float,Best GC rank in an earlier Tour,Derived,"min(gc_rank), earlier Tours",pre-race,Strongest history feature
+tour_features,mean_rank_prev,float,Mean GC rank over earlier Tours finished,Derived,"mean(gc_rank), earlier Tours",pre-race,Typical level
+tour_features,last_tour_rank,float,GC rank in the most recent earlier Tour (empty if not finished),Derived,gc_rank of the latest earlier Tour,pre-race,Current level
+tour_features,years_since_last_tour,float,Years since the most recent earlier Tour,Derived,year - latest earlier year,pre-race,Comeback after a gap
+tour_features,podiums_prev,int,Earlier podium finishes,Derived,count(gc_rank <= 3),pre-race,Proven GC contender
+tour_features,top10s_prev,int,Earlier top-10 finishes,Derived,count(gc_rank <= 10),pre-race,Proven GC contender
+tour_features,wins_prev,int,Earlier wins (1999-2005 wins by Armstrong count: they were raced),Derived,count(gc_rank == 1),pre-race,Proven winner
+tour_features,best_gap_s_prev,float,"Smallest gap to the winner in an earlier Tour, seconds (top 10 only before 2012)",Derived,min(gc_gap_s),pre-race,How close the rider came
+tour_features,is_defending_champion,bool,Won the previous year's Tour,Derived,gc_rank == 1 in year - 1,pre-race,Defending champions are favourites
+tour_features,points_12m,float,UCI-style points from races in the 365 days before the Tour,Derived,points.tour_form_table,pre-race,Recent all-round form
+tour_features,points_rank_12m,float,Rank of points_12m among every rider who scored (empty = no points),Derived,points.tour_form_table,pre-race,Stand-in for the UCI ranking position
+tour_features,points_rank_in_field,int,Rank of points_12m among this Tour's starters,Derived,points.tour_form_table,pre-race,Who the favourites are in this field
+tour_features,points_share_of_field_best,float,points_12m as a share of the best starter's points,Derived,points_12m / max in the field,pre-race,"Comparable across years, unlike raw points"
+tour_features,points_stage_races_12m,float,"Points from Tour, Giro, Vuelta and week-race classifications",Derived,points.tour_form_table,pre-race,GC ability
+tour_features,stage_races_rank_in_field,float,Rank of points_stage_races_12m among this Tour's starters,Derived,"rank, descending, ties share the best",pre-race,GC favourites in this field
+tour_features,stage_races_share_of_field_best,float,points_stage_races_12m as a share of the best starter's,Derived,points_stage_races_12m / max in the field,pre-race,Comparable across years
+tour_features,points_one_day_12m,float,Points from monuments and classics,Derived,points.tour_form_table,pre-race,Puncheur / classics profile
+tour_features,points_stage_wins_12m,float,Points from stage wins,Derived,points.tour_form_table,pre-race,Stage hunter or GC rider
+tour_features,n_scoring_results_12m,int,Number of scored results,Derived,points.tour_form_table,pre-race,Consistency
+tour_features,points_90d,float,UCI-style points from races in the 90 days before the Tour,Derived,"sum of race_points dated in [start - 90 days, start)",pre-race,Form right before the start (the Dauphine / Suisse period)
+tour_features,points_90d_share_of_field_best,float,points_90d as a share of the best starter's,Derived,points_90d / max in the field,pre-race,Comparable across years
+tour_features,stage_races_margin,float,"Own stage-race points minus the best other starter's, divided by the field's best",Derived,(own - best of the others) / best,pre-race,"Positive = clear favourite on points, negative = chasing; says how dominant the leader is"
+tour_features,stage_races_points_prev_year,float,Stage-race points from the year before the 12-month window (days 365-730 before the start),Derived,"sum of race_points, stage-race buckets, in [start - 730, start - 365)",pre-race,"Level a year ago, to see direction"
+tour_features,stage_races_points_change,float,stage_races points now minus a year earlier,Derived,points_stage_races_12m - stage_races_points_prev_year,pre-race,Rising rider: positive; declining: negative
+tour_features,stage_races_share_prev_year,float,Last year's stage-race points as a share of the best starter's last-year points,Derived,prev-year points / max over this field,pre-race,Comparable across years
+tour_features,stage_races_share_change,float,stage_races_share_of_field_best now minus a year earlier,Derived,difference of the two shares,pre-race,Breakout: a rider moving up the field
+tour_features,gt_starts_career,int,"Grand Tours (Tour, Giro, Vuelta) started before this race (data starts 1989-90)",Derived,"count of results rows, earlier GTs",pre-race,Experience; breakout riders have few
+tour_features,is_gt_debutant,bool,No earlier Grand Tour in the data,Derived,gt_starts_career == 0,pre-race,A first Grand Tour is rarely won
+tour_features,best_gt_rank_career,float,Best final rank in any earlier Grand Tour,Derived,min(rank),pre-race,Proven three-week ability
+tour_features,n_gt_top10_career,int,Top-10 finishes in earlier Grand Tours,Derived,count,pre-race,Proven GC contender
+tour_features,best_gt_rank_prev_year,float,Best Grand Tour rank in the year before the 12-month window,Derived,"min(rank), days 365-730 before",pre-race,Level a year ago
+tour_features,gt_rank_improvement,float,Best Grand Tour rank a year ago minus now (positive = moved up),Derived,best_gt_rank_prev_year - best_gt_rank_12m,pre-race,Rising GC rider
+tour_features,gt_entries_12m,int,"Grand Tours (Tour, Giro, Vuelta) entered in the 365 days before",Derived,count of results rows,pre-race,Racing load and experience
+tour_features,gt_abandons_12m,int,"Of those, not finished (DNF, DNS, OTL)",Derived,count,pre-race,Injury / illness proxy: recent abandon
+tour_features,best_gt_rank_12m,float,Best Grand Tour GC rank in the window,Derived,min(rank),pre-race,Recent 3-week racing level
+tour_features,best_giro_rank_12m,float,Rank in the Giro in the window (empty if not ridden or not finished),Derived,"min(rank), giro",pre-race,Giro-Tour double
+tour_features,best_vuelta_rank_12m,float,Rank in the Vuelta in the window,Derived,"min(rank), vuelta",pre-race,Late-season form
+tour_features,best_week_race_rank_12m,float,Best rank in a week-long stage race (top 10 only),Derived,min(rank),pre-race,Pre-Tour form
+tour_features,week_race_podiums_12m,int,Podiums in week-long stage races,Derived,count(rank <= 3),pre-race,Pre-Tour form
+tour_features,week_race_wins_12m,int,Wins in week-long stage races,Derived,count(rank == 1),pre-race,Pre-Tour form
+tour_features,best_classic_rank_12m,float,Best rank in a monument or classic (top 10 only),Derived,min(rank),pre-race,One-day ability
+tour_features,n_classic_top10_12m,int,Top-10 finishes in monuments and classics,Derived,count,pre-race,One-day ability
+tour_features,n_monument_top10_12m,int,Top-10 finishes in the five monuments,Derived,count,pre-race,One-day ability
+tour_features,dauphine_rank,float,Final rank in this season's Criterium du Dauphine (top 10 only; empty = not top 10 or not ridden),Derived,"min(rank), dauphine, in the window",pre-race,The main Tour warm-up: climbers' form in June
+tour_features,suisse_rank,float,Final rank in this season's Tour de Suisse (top 10 only),Derived,"min(rank), tour-de-suisse, in the window",pre-race,The second Tour warm-up
+tour_features,prep_race_best_rank,float,Better of dauphine_rank and suisse_rank,Derived,min of the two,pre-race,Rode a warm-up race well
+tour_features,prep_race_win,bool,Won the Dauphine or the Tour de Suisse,Derived,prep_race_best_rank == 1,pre-race,A warm-up win is a strong signal of peak form
+tour_features,dauphine_gap_s,float,"Time gap in this season's Dauphine, seconds: behind the winner, or minus the winning margin for the winner (top 10 only)",Derived,gap_s; for rank 1: minus the second's gap,pre-race,"How strong the warm-up form was, not just the rank"
+tour_features,suisse_gap_s,float,Same for the Tour de Suisse,Derived,as dauphine_gap_s,pre-race,How strong the warm-up form was
+tour_features,week_race_best_gap_s_12m,float,"Best signed time gap over all week-long stage races in the window (lower = better, negative = won by that margin)",Derived,min over week races,pre-race,"Time-based form in stage races, not just rank"
+tour_features,best_gt_gap_s_12m,float,Best signed time gap in a Grand Tour in the window (negative = won by that margin),Derived,"min over Tour, Giro, Vuelta",pre-race,"How close the rider got to the best, not just the rank"
+tour_features,wins_stage_12m,int,"Stage wins in the window (Tour, Giro, Vuelta, week races)",Derived,count of stage_wins,pre-race,Winning ability
+tour_features,wins_mountain_12m,int,Stage wins on mountain stages,Derived,count,pre-race,Climbing ability
+tour_features,wins_itt_12m,int,Stage wins in individual time trials,Derived,count,pre-race,Time-trial ability
+tour_features,wins_hilly_12m,int,Stage wins on hilly stages,Derived,count,pre-race,Punch
+tour_features,wins_flat_12m,int,Stage wins on flat stages,Derived,count,pre-race,Sprinter marker: sprinters rarely win the Tour
+tour_features,wins_gt_stage_12m,int,"Stage wins in Grand Tours (Tour, Giro, Vuelta)",Derived,count,pre-race,Quality of stage wins
+tour_features,uci_rank_prev_season,float,"Official season-end UCI rank of the previous season (published top 10-25, 2005-2018)",Derived,"uci_rankings_official, year - 1",pre-race,Official view of who is good
+tour_features,uci_table_published,bool,An official table exists for the previous season,Derived,year - 1 in uci_rankings_official.year,pre-race,Tells 'unranked' from 'no data'; false for 2005 and 2020+
+tour_features,age_at_start,float,Age in years on the Tour's first day,Derived,(tour_start - birthdate) / 365.25; start-list age if no birth date,pre-race,Winners peak around 25-32
+tour_features,height_m,float,Height (today's value),Derived,riders.height_m,pre-race,Climber vs time-triallist build
+tour_features,weight_kg,float,Weight (today's value),Derived,riders.weight_kg,pre-race,Climbing ability
+tour_features,bmi,float,Body mass index,Derived,weight_kg / height_m^2,pre-race,Climbing ability
+tour_features,body_data_known,bool,Both height and weight are known,Derived,,pre-race,Missing body data is not random: it is sparse for lesser-known riders
+tour_features,is_team_leader_bib,bool,Bib number ends in 1 (the team's designated leader),Derived,bib_number % 10 == 1,pre-race,Team works for this rider
+tour_features,team_n_riders,int,Starters from the rider's team in this Tour,Derived,count by race and team,pre-race,Team size
+tour_features,team_points_12m_teammates,float,Sum of teammates' points_12m,Derived,team sum - own,pre-race,Support quality
+tour_features,team_best_teammate_points,float,Points of the best teammate (empty if no teammates),Derived,max over teammates,pre-race,A stronger co-leader takes the team's focus
+tour_features,rider_rank_in_team,float,Rank of own points_12m within the team (1 = best),Derived,"rank, descending, ties share the best",pre-race,Who the team leader probably is
+tour_features,is_team_top_scorer,bool,"Highest points_12m in the team, with points",Derived,rider_rank_in_team == 1 and points_12m > 0,pre-race,Leader marker that does not depend on bib numbers
+tour_features,share_of_team_points,float,Own points_12m as a share of the team's total,Derived,own / team sum (0 if the team has none),pre-race,Leader marker
+tour_features,team_n_teammates_prev_top10,int,Teammates with an earlier Tour top-10 finish,Derived,count over teammates of top10s_prev > 0,pre-race,Support in the mountains
+tour_features,rider_rank_in_team_stage_races,float,Rank of own stage-race points within the team (1 = best),Derived,"rank, descending, ties share the best",pre-race,"Leader by GC points, not all points"
+tour_features,team_lead_margin,float,(own stage-race points - best teammate's) / the field's best; no teammates: own / field best,Derived,see description,pre-race,Positive: the team's clear leader; near zero: co-leaders; negative: a helper
+tour_features,team_n_co_leaders,int,Teammates whose stage-race points are at least half the field's best,Derived,count over teammates of stage_races_share_of_field_best >= 0.5,pre-race,Several leaders share the team's work
+tour_features,team_n_gt_top10_teammates,int,Teammates with a Grand Tour top-10 in their career,Derived,count over teammates of n_gt_top10_career > 0,pre-race,Depth of GC talent in the team
+tour_features,team_n_gt_winner_teammates,int,Teammates who won a Grand Tour before,Derived,count over teammates of best_gt_rank_career == 1,pre-race,A former winner on the team
+tour_features,team_rank_gt_career,float,Rank of own best career Grand Tour rank within the team (1 = best),Derived,"rank, ascending, ties share the best",pre-race,Team hierarchy by track record
+tour_features,bib_rank_in_team,float,Rank of the bib number within the team (1 = lowest number),Derived,rank of bib_number within the team; Tour only,pre-race,Teams give the leader the first number
+tour_features,n_starters,int,Riders on the start list,Derived,count,pre-race,Field size
+tour_features,route_n_stages,int,Stages including prologue,Derived,count of stages,pre-race,Route
+tour_features,route_total_km,float,Total distance,Derived,sum of distance_km,pre-race,Route
+tour_features,route_n_mountain_stages,int,Mountain stages,Derived,count stage_type = mountain,pre-race,Climbers' Tours
+tour_features,route_n_hilly_stages,int,Hilly stages,Derived,count,pre-race,Route
+tour_features,route_n_flat_stages,int,Flat stages,Derived,count,pre-race,Sprinters' Tours
+tour_features,route_itt_km,float,Individual time trial distance,Derived,sum,pre-race,Time-triallists' Tours
+tour_features,route_ttt_km,float,Team time trial distance,Derived,sum,pre-race,Team strength matters more
+tour_features,route_n_hot_stages,int,Stages whose finish normally reaches 30 C or more that month,Derived,count clim_t_max_c >= 30,pre-race,"Heat: some riders cope badly, abandon risk"
+tour_features,route_mean_clim_t_max_c,float,"Mean normal maximum temperature over the finishes, deg C",Derived,mean,pre-race,Heat
+tour_features,route_mean_clim_precip_mm_day,float,Mean normal daily rainfall over the finishes,Derived,mean,pre-race,Wet descents and crashes
+tour_features,route_flat_stage_clim_wind_max_kmh,float,"Mean normal maximum wind on flat-stage finishes, km/h",Derived,mean,pre-race,Crosswinds split the field
+tour_features,fit_mountain,float,Mountain stage wins in the window x mountain stages in this Tour,Derived,wins_mountain_12m * route_n_mountain_stages,pre-race,Climber on a climbers' Tour
+tour_features,fit_itt,float,Time-trial wins in the window x time-trial km in this Tour,Derived,wins_itt_12m * route_itt_km,pre-race,Time-triallist on a time-trial Tour
+grand_tour_features,race_id,string,Tour edition,Derived,,key,Join key
+grand_tour_features,year,int,Season,Derived,,key,Split train and test by year
+grand_tour_features,race_slug,string,"Race: tour-de-france, giro-d-italia or vuelta-a-espana",Derived,races.race_slug,key,Which Grand Tour the row is from (the default build has only the Tour)
+grand_tour_features,rider_id,string,Rider,Derived,,key,Join key
+grand_tour_features,rider_name,string,Rider's name as written,Derived,,key,Reading results
+grand_tour_features,tour_start,date,First day of the Tour: the 'as of' date for every feature,Derived,races.start_date,metadata,Defines before the race
+grand_tour_features,gc_available,bool,True when the Tour has been raced and its result is known (False for an upcoming Tour),Derived,tour_participation.gc_available,metadata,Rows with False have no target
+grand_tour_features,title_annulled,bool,True for the rank-1 rider of 1999-2005 (Armstrong's annulled wins),Derived,tour_participation.title_annulled,metadata,Those labels are not official
+grand_tour_features,train_ok,bool,True when the row has a usable target: the Tour is finished and the year is not 1999-2005,Derived,gc_available and year not in 1999-2005,metadata,Filter training rows with this
+grand_tour_features,y_winner,bool,Won the Tour,Derived,tour_participation.is_winner,target,The question: who wins
+grand_tour_features,y_top3,bool,Finished on the podium,Derived,tour_participation.is_top3,target,Softer target; 3x more positives
+grand_tour_features,y_top10,bool,Finished in the top 10,Derived,tour_participation.is_top10,target,Softer target; 10x more positives
+grand_tour_features,y_gc_rank,int,Final GC rank; empty for non-finishers,Derived,tour_participation.gc_rank,target,Regression or ranking target
+grand_tour_features,is_giro,bool,The row is from the Giro d'Italia,Derived,race_slug == giro-d-italia,pre-race,Lets a model trained on all Grand Tours tell them apart
+grand_tour_features,is_vuelta,bool,The row is from the Vuelta a Espana,Derived,race_slug == vuelta-a-espana,pre-race,Lets a model trained on all Grand Tours tell them apart
+grand_tour_features,tours_prev,int,Tours the rider started in earlier years (data starts 1990),Derived,Count of earlier tour_participation rows,pre-race,Experience; the first Tours in the data have no history
+grand_tour_features,is_tour_debutant,bool,No earlier Tour in the data,Derived,tours_prev == 0,pre-race,Debutants rarely win; empty history columns are not 'bad results'
+grand_tour_features,tours_finished_prev,int,Earlier Tours finished,Derived,Count of finished = true,pre-race,Durability
+grand_tour_features,tours_abandoned_prev,int,"Earlier Tours not finished (DNF, DNS, OTL, DSQ)",Derived,Count of finished = false,pre-race,"Durability, crash and illness history"
+grand_tour_features,abandon_rate_prev,float,Share of earlier Tours not finished,Derived,tours_abandoned_prev / tours_prev,pre-race,Durability
+grand_tour_features,best_rank_prev,float,Best GC rank in an earlier Tour,Derived,"min(gc_rank), earlier Tours",pre-race,Strongest history feature
+grand_tour_features,mean_rank_prev,float,Mean GC rank over earlier Tours finished,Derived,"mean(gc_rank), earlier Tours",pre-race,Typical level
+grand_tour_features,last_tour_rank,float,GC rank in the most recent earlier Tour (empty if not finished),Derived,gc_rank of the latest earlier Tour,pre-race,Current level
+grand_tour_features,years_since_last_tour,float,Years since the most recent earlier Tour,Derived,year - latest earlier year,pre-race,Comeback after a gap
+grand_tour_features,podiums_prev,int,Earlier podium finishes,Derived,count(gc_rank <= 3),pre-race,Proven GC contender
+grand_tour_features,top10s_prev,int,Earlier top-10 finishes,Derived,count(gc_rank <= 10),pre-race,Proven GC contender
+grand_tour_features,wins_prev,int,Earlier wins (1999-2005 wins by Armstrong count: they were raced),Derived,count(gc_rank == 1),pre-race,Proven winner
+grand_tour_features,best_gap_s_prev,float,"Smallest gap to the winner in an earlier Tour, seconds (top 10 only before 2012)",Derived,min(gc_gap_s),pre-race,How close the rider came
+grand_tour_features,is_defending_champion,bool,Won the previous year's Tour,Derived,gc_rank == 1 in year - 1,pre-race,Defending champions are favourites
+grand_tour_features,points_12m,float,UCI-style points from races in the 365 days before the Tour,Derived,points.tour_form_table,pre-race,Recent all-round form
+grand_tour_features,points_rank_12m,float,Rank of points_12m among every rider who scored (empty = no points),Derived,points.tour_form_table,pre-race,Stand-in for the UCI ranking position
+grand_tour_features,points_rank_in_field,int,Rank of points_12m among this Tour's starters,Derived,points.tour_form_table,pre-race,Who the favourites are in this field
+grand_tour_features,points_share_of_field_best,float,points_12m as a share of the best starter's points,Derived,points_12m / max in the field,pre-race,"Comparable across years, unlike raw points"
+grand_tour_features,points_stage_races_12m,float,"Points from Tour, Giro, Vuelta and week-race classifications",Derived,points.tour_form_table,pre-race,GC ability
+grand_tour_features,stage_races_rank_in_field,float,Rank of points_stage_races_12m among this Tour's starters,Derived,"rank, descending, ties share the best",pre-race,GC favourites in this field
+grand_tour_features,stage_races_share_of_field_best,float,points_stage_races_12m as a share of the best starter's,Derived,points_stage_races_12m / max in the field,pre-race,Comparable across years
+grand_tour_features,points_one_day_12m,float,Points from monuments and classics,Derived,points.tour_form_table,pre-race,Puncheur / classics profile
+grand_tour_features,points_stage_wins_12m,float,Points from stage wins,Derived,points.tour_form_table,pre-race,Stage hunter or GC rider
+grand_tour_features,n_scoring_results_12m,int,Number of scored results,Derived,points.tour_form_table,pre-race,Consistency
+grand_tour_features,points_90d,float,UCI-style points from races in the 90 days before the Tour,Derived,"sum of race_points dated in [start - 90 days, start)",pre-race,Form right before the start (the Dauphine / Suisse period)
+grand_tour_features,points_90d_share_of_field_best,float,points_90d as a share of the best starter's,Derived,points_90d / max in the field,pre-race,Comparable across years
+grand_tour_features,stage_races_margin,float,"Own stage-race points minus the best other starter's, divided by the field's best",Derived,(own - best of the others) / best,pre-race,"Positive = clear favourite on points, negative = chasing; says how dominant the leader is"
+grand_tour_features,stage_races_points_prev_year,float,Stage-race points from the year before the 12-month window (days 365-730 before the start),Derived,"sum of race_points, stage-race buckets, in [start - 730, start - 365)",pre-race,"Level a year ago, to see direction"
+grand_tour_features,stage_races_points_change,float,stage_races points now minus a year earlier,Derived,points_stage_races_12m - stage_races_points_prev_year,pre-race,Rising rider: positive; declining: negative
+grand_tour_features,stage_races_share_prev_year,float,Last year's stage-race points as a share of the best starter's last-year points,Derived,prev-year points / max over this field,pre-race,Comparable across years
+grand_tour_features,stage_races_share_change,float,stage_races_share_of_field_best now minus a year earlier,Derived,difference of the two shares,pre-race,Breakout: a rider moving up the field
+grand_tour_features,gt_starts_career,int,"Grand Tours (Tour, Giro, Vuelta) started before this race (data starts 1989-90)",Derived,"count of results rows, earlier GTs",pre-race,Experience; breakout riders have few
+grand_tour_features,is_gt_debutant,bool,No earlier Grand Tour in the data,Derived,gt_starts_career == 0,pre-race,A first Grand Tour is rarely won
+grand_tour_features,best_gt_rank_career,float,Best final rank in any earlier Grand Tour,Derived,min(rank),pre-race,Proven three-week ability
+grand_tour_features,n_gt_top10_career,int,Top-10 finishes in earlier Grand Tours,Derived,count,pre-race,Proven GC contender
+grand_tour_features,best_gt_rank_prev_year,float,Best Grand Tour rank in the year before the 12-month window,Derived,"min(rank), days 365-730 before",pre-race,Level a year ago
+grand_tour_features,gt_rank_improvement,float,Best Grand Tour rank a year ago minus now (positive = moved up),Derived,best_gt_rank_prev_year - best_gt_rank_12m,pre-race,Rising GC rider
+grand_tour_features,gt_entries_12m,int,"Grand Tours (Tour, Giro, Vuelta) entered in the 365 days before",Derived,count of results rows,pre-race,Racing load and experience
+grand_tour_features,gt_abandons_12m,int,"Of those, not finished (DNF, DNS, OTL)",Derived,count,pre-race,Injury / illness proxy: recent abandon
+grand_tour_features,best_gt_rank_12m,float,Best Grand Tour GC rank in the window,Derived,min(rank),pre-race,Recent 3-week racing level
+grand_tour_features,best_giro_rank_12m,float,Rank in the Giro in the window (empty if not ridden or not finished),Derived,"min(rank), giro",pre-race,Giro-Tour double
+grand_tour_features,best_vuelta_rank_12m,float,Rank in the Vuelta in the window,Derived,"min(rank), vuelta",pre-race,Late-season form
+grand_tour_features,best_week_race_rank_12m,float,Best rank in a week-long stage race (top 10 only),Derived,min(rank),pre-race,Pre-Tour form
+grand_tour_features,week_race_podiums_12m,int,Podiums in week-long stage races,Derived,count(rank <= 3),pre-race,Pre-Tour form
+grand_tour_features,week_race_wins_12m,int,Wins in week-long stage races,Derived,count(rank == 1),pre-race,Pre-Tour form
+grand_tour_features,best_classic_rank_12m,float,Best rank in a monument or classic (top 10 only),Derived,min(rank),pre-race,One-day ability
+grand_tour_features,n_classic_top10_12m,int,Top-10 finishes in monuments and classics,Derived,count,pre-race,One-day ability
+grand_tour_features,n_monument_top10_12m,int,Top-10 finishes in the five monuments,Derived,count,pre-race,One-day ability
+grand_tour_features,dauphine_rank,float,Final rank in this season's Criterium du Dauphine (top 10 only; empty = not top 10 or not ridden),Derived,"min(rank), dauphine, in the window",pre-race,The main Tour warm-up: climbers' form in June
+grand_tour_features,suisse_rank,float,Final rank in this season's Tour de Suisse (top 10 only),Derived,"min(rank), tour-de-suisse, in the window",pre-race,The second Tour warm-up
+grand_tour_features,prep_race_best_rank,float,Better of dauphine_rank and suisse_rank,Derived,min of the two,pre-race,Rode a warm-up race well
+grand_tour_features,prep_race_win,bool,Won the Dauphine or the Tour de Suisse,Derived,prep_race_best_rank == 1,pre-race,A warm-up win is a strong signal of peak form
+grand_tour_features,dauphine_gap_s,float,"Time gap in this season's Dauphine, seconds: behind the winner, or minus the winning margin for the winner (top 10 only)",Derived,gap_s; for rank 1: minus the second's gap,pre-race,"How strong the warm-up form was, not just the rank"
+grand_tour_features,suisse_gap_s,float,Same for the Tour de Suisse,Derived,as dauphine_gap_s,pre-race,How strong the warm-up form was
+grand_tour_features,week_race_best_gap_s_12m,float,"Best signed time gap over all week-long stage races in the window (lower = better, negative = won by that margin)",Derived,min over week races,pre-race,"Time-based form in stage races, not just rank"
+grand_tour_features,best_gt_gap_s_12m,float,Best signed time gap in a Grand Tour in the window (negative = won by that margin),Derived,"min over Tour, Giro, Vuelta",pre-race,"How close the rider got to the best, not just the rank"
+grand_tour_features,wins_stage_12m,int,"Stage wins in the window (Tour, Giro, Vuelta, week races)",Derived,count of stage_wins,pre-race,Winning ability
+grand_tour_features,wins_mountain_12m,int,Stage wins on mountain stages,Derived,count,pre-race,Climbing ability
+grand_tour_features,wins_itt_12m,int,Stage wins in individual time trials,Derived,count,pre-race,Time-trial ability
+grand_tour_features,wins_hilly_12m,int,Stage wins on hilly stages,Derived,count,pre-race,Punch
+grand_tour_features,wins_flat_12m,int,Stage wins on flat stages,Derived,count,pre-race,Sprinter marker: sprinters rarely win the Tour
+grand_tour_features,wins_gt_stage_12m,int,"Stage wins in Grand Tours (Tour, Giro, Vuelta)",Derived,count,pre-race,Quality of stage wins
+grand_tour_features,uci_rank_prev_season,float,"Official season-end UCI rank of the previous season (published top 10-25, 2005-2018)",Derived,"uci_rankings_official, year - 1",pre-race,Official view of who is good
+grand_tour_features,uci_table_published,bool,An official table exists for the previous season,Derived,year - 1 in uci_rankings_official.year,pre-race,Tells 'unranked' from 'no data'; false for 2005 and 2020+
+grand_tour_features,age_at_start,float,Age in years on the Tour's first day,Derived,(tour_start - birthdate) / 365.25; start-list age if no birth date,pre-race,Winners peak around 25-32
+grand_tour_features,height_m,float,Height (today's value),Derived,riders.height_m,pre-race,Climber vs time-triallist build
+grand_tour_features,weight_kg,float,Weight (today's value),Derived,riders.weight_kg,pre-race,Climbing ability
+grand_tour_features,bmi,float,Body mass index,Derived,weight_kg / height_m^2,pre-race,Climbing ability
+grand_tour_features,body_data_known,bool,Both height and weight are known,Derived,,pre-race,Missing body data is not random: it is sparse for lesser-known riders
+grand_tour_features,is_team_leader_bib,bool,Bib number ends in 1 (the team's designated leader),Derived,bib_number % 10 == 1,pre-race,Team works for this rider
+grand_tour_features,team_n_riders,int,Starters from the rider's team in this Tour,Derived,count by race and team,pre-race,Team size
+grand_tour_features,team_points_12m_teammates,float,Sum of teammates' points_12m,Derived,team sum - own,pre-race,Support quality
+grand_tour_features,team_best_teammate_points,float,Points of the best teammate (empty if no teammates),Derived,max over teammates,pre-race,A stronger co-leader takes the team's focus
+grand_tour_features,rider_rank_in_team,float,Rank of own points_12m within the team (1 = best),Derived,"rank, descending, ties share the best",pre-race,Who the team leader probably is
+grand_tour_features,is_team_top_scorer,bool,"Highest points_12m in the team, with points",Derived,rider_rank_in_team == 1 and points_12m > 0,pre-race,Leader marker that does not depend on bib numbers
+grand_tour_features,share_of_team_points,float,Own points_12m as a share of the team's total,Derived,own / team sum (0 if the team has none),pre-race,Leader marker
+grand_tour_features,team_n_teammates_prev_top10,int,Teammates with an earlier Tour top-10 finish,Derived,count over teammates of top10s_prev > 0,pre-race,Support in the mountains
+grand_tour_features,rider_rank_in_team_stage_races,float,Rank of own stage-race points within the team (1 = best),Derived,"rank, descending, ties share the best",pre-race,"Leader by GC points, not all points"
+grand_tour_features,team_lead_margin,float,(own stage-race points - best teammate's) / the field's best; no teammates: own / field best,Derived,see description,pre-race,Positive: the team's clear leader; near zero: co-leaders; negative: a helper
+grand_tour_features,team_n_co_leaders,int,Teammates whose stage-race points are at least half the field's best,Derived,count over teammates of stage_races_share_of_field_best >= 0.5,pre-race,Several leaders share the team's work
+grand_tour_features,team_n_gt_top10_teammates,int,Teammates with a Grand Tour top-10 in their career,Derived,count over teammates of n_gt_top10_career > 0,pre-race,Depth of GC talent in the team
+grand_tour_features,team_n_gt_winner_teammates,int,Teammates who won a Grand Tour before,Derived,count over teammates of best_gt_rank_career == 1,pre-race,A former winner on the team
+grand_tour_features,team_rank_gt_career,float,Rank of own best career Grand Tour rank within the team (1 = best),Derived,"rank, ascending, ties share the best",pre-race,Team hierarchy by track record
+grand_tour_features,bib_rank_in_team,float,Rank of the bib number within the team (1 = lowest number),Derived,rank of bib_number within the team; Tour only,pre-race,Teams give the leader the first number
+grand_tour_features,n_starters,int,Riders on the start list,Derived,count,pre-race,Field size
+grand_tour_features,route_n_stages,int,Stages including prologue,Derived,count of stages,pre-race,Route
+grand_tour_features,route_total_km,float,Total distance,Derived,sum of distance_km,pre-race,Route
+grand_tour_features,route_n_mountain_stages,int,Mountain stages,Derived,count stage_type = mountain,pre-race,Climbers' Tours
+grand_tour_features,route_n_hilly_stages,int,Hilly stages,Derived,count,pre-race,Route
+grand_tour_features,route_n_flat_stages,int,Flat stages,Derived,count,pre-race,Sprinters' Tours
+grand_tour_features,route_itt_km,float,Individual time trial distance,Derived,sum,pre-race,Time-triallists' Tours
+grand_tour_features,route_ttt_km,float,Team time trial distance,Derived,sum,pre-race,Team strength matters more
+grand_tour_features,route_n_hot_stages,int,Stages whose finish normally reaches 30 C or more that month,Derived,count clim_t_max_c >= 30,pre-race,"Heat: some riders cope badly, abandon risk"
+grand_tour_features,route_mean_clim_t_max_c,float,"Mean normal maximum temperature over the finishes, deg C",Derived,mean,pre-race,Heat
+grand_tour_features,route_mean_clim_precip_mm_day,float,Mean normal daily rainfall over the finishes,Derived,mean,pre-race,Wet descents and crashes
+grand_tour_features,route_flat_stage_clim_wind_max_kmh,float,"Mean normal maximum wind on flat-stage finishes, km/h",Derived,mean,pre-race,Crosswinds split the field
+grand_tour_features,fit_mountain,float,Mountain stage wins in the window x mountain stages in this Tour,Derived,wins_mountain_12m * route_n_mountain_stages,pre-race,Climber on a climbers' Tour
+grand_tour_features,fit_itt,float,Time-trial wins in the window x time-trial km in this Tour,Derived,wins_itt_12m * route_itt_km,pre-race,Time-triallist on a time-trial Tour
